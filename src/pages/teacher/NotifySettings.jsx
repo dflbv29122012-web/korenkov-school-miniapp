@@ -8,10 +8,11 @@ const ITEMS = [
   ['hw_overdue', '⚠️ ДЗ просрочено — ученику и родителю'],
   ['payment', '💳 Оплата (помесячно): за 2 дня и при просрочке'],
   ['weekly', '📊 Итоги недели родителям — в воскресенье вечером'],
+  ['hw_new', '📝 Ученику: вы задали новое ДЗ (10:00–20:00)'],
   ['student_graded', '✅ Ученику: вы проверили ДЗ или пробник — баллы в бот'],
   ['teacher_submit', '📨 Вам: ученик сдал ДЗ или пробник (сразу, в любое время)'],
 ]
-const DEFAULTS = { lesson: true, hw_due: true, hw_overdue: true, payment: true, weekly: true, teacher_submit: true, student_graded: true }
+const DEFAULTS = { lesson: true, hw_due: true, hw_overdue: true, payment: true, weekly: true, teacher_submit: true, student_graded: true, hw_new: true }
 
 // Какие сообщения бот присылает ученикам и родителям
 export default function NotifySettings() {
