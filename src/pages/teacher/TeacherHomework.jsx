@@ -30,6 +30,7 @@ export default function TeacherHomework() {
   const { topics, subtopics } = useTopics()
   const [viewFilter, setViewFilter] = useState({ kind: 'all', id: null })
   const [viewTopic, setViewTopic] = useState(null)
+  const [viewStatus, setViewStatus] = useState(null) // null | 'submitted' | 'checked' | 'assigned'
   const [items, setItems] = useState([])
   const [students, setStudents] = useState([])
   const [groups, setGroups] = useState([])
@@ -305,8 +306,20 @@ export default function TeacherHomework() {
     loadAll(); setOpenId(null)
   }
 
+  // Вернуть ученику на доработку: комментарии к заданиям и файлы сохраняются, оценка не ставится, ученик сдаёт заново
   async function reopenForRework(hw) {
-    await supabase.from('homework').update({ status: 'assigned' }).eq('id', hw.id)
+    if (!confirm('Вернуть работу ученику на доработку? Он увидит ваши комментарии и сможет сдать заново.')) return
+    const list = tasksByHw[hw.id] || []
+    let feedback = fbKeep[hw.id] ?? hw.feedback_attachments ?? []
+    if ((fbFiles[hw.id] || []).length) {
+      try { feedback = [...feedback, ...(await uploadFiles('attachments', fbFiles[hw.id]))] }
+      catch (e) { return alert('Не удалось загрузить файл: ' + e.message) }
+    }
+    for (const t of list) {
+      if (t.comment) await supabase.from('homework_tasks').update({ comment: t.comment }).eq('id', t.id)
+    }
+    await supabase.from('homework').update({ status: 'assigned', manual_total: false, feedback_attachments: feedback }).eq('id', hw.id)
+    setFbFiles(p => ({ ...p, [hw.id]: [] })); setFbKeep(p => ({ ...p, [hw.id]: undefined }))
     loadAll(); setOpenId(null)
   }
 
@@ -336,12 +349,14 @@ export default function TeacherHomework() {
   const groupStudentIds = viewFilter.kind === 'group'
     ? new Set(links.filter(l => l.group_id === viewFilter.id).map(l => l.student_id))
     : null
-  const visibleItems = items.filter(hw => {
+  const baseItems = items.filter(hw => {
     if (viewFilter.kind === 'student' && hw.student_id !== viewFilter.id) return false
     if (viewFilter.kind === 'group' && !groupStudentIds.has(hw.student_id)) return false
     if (viewTopic && hw.topic_id !== viewTopic) return false
     return true
   })
+  const statusCount = st => baseItems.filter(h => h.status === st).length
+  const visibleItems = viewStatus ? baseItems.filter(h => h.status === viewStatus) : baseItems
   const submittedCount = items.filter(h => h.status === 'submitted').length
   const targetCount = resolveTargets().length
 
@@ -447,6 +462,13 @@ export default function TeacherHomework() {
           <button key={t.id} className={'filter-chip' + (viewTopic === t.id ? ' active' : '')}
             onClick={() => setViewTopic(t.id)}>📁 {t.name}</button>
         ))}
+      </div>
+
+      <div className="filter-row">
+        <button className={'filter-chip' + (viewStatus === null ? ' active' : '')} onClick={() => setViewStatus(null)}>📋 Все работы</button>
+        <button className={'filter-chip' + (viewStatus === 'submitted' ? ' active' : '')} onClick={() => setViewStatus('submitted')}>⏳ На проверке ({statusCount('submitted')})</button>
+        <button className={'filter-chip' + (viewStatus === 'checked' ? ' active' : '')} onClick={() => setViewStatus('checked')}>✅ Оценённые ({statusCount('checked')})</button>
+        <button className={'filter-chip' + (viewStatus === 'assigned' ? ' active' : '')} onClick={() => setViewStatus('assigned')}>📭 Не сданные ({statusCount('assigned')})</button>
       </div>
 
       {loading ? <p className="muted">Загрузка…</p> : (
@@ -591,8 +613,8 @@ export default function TeacherHomework() {
                         <button className="btn-primary block" onClick={() => saveGrade(hw)}>✅ Отправить результат</button>
                       </>
                     )}
-                    {hw.status === 'checked' && (
-                      <button className="btn-secondary block" onClick={() => reopenForRework(hw)}>🔄 Вернуть на доработку</button>
+                    {(hw.status === 'checked' || hw.status === 'submitted') && (
+                      <button className="btn-secondary block" onClick={() => reopenForRework(hw)}>🔄 Вернуть на доработку (с комментариями)</button>
                     )}
                     <button className="btn-secondary block" style={{ color: 'var(--red, #ff6b6b)' }} onClick={() => deleteHomework(hw)}>🗑 Удалить ДЗ целиком</button>
                   </div>
